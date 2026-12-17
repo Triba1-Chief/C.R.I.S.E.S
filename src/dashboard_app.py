@@ -1,31 +1,4 @@
-"""
-Interactive Streamlit application for exploring global economic stress,
-crisis probabilities, and future risk alerts produced by the GMM model.
-
-This dashboard serves as the **front-end interface** for the early warning
-system built in `train_model.py` and `visualize_predictions.py`. It allows
-users to explore financial risk patterns across countries in an intuitive
-and evidence-based format.
-
-Core Features:
-1. Load precomputed crisis probabilities and risk alerts
-   (`gmm_predictions_dashboard.csv`).
-2. Filter by country and risk level (GREEN / YELLOW / RED).
-3. Visualize crisis probability trends for any country.
-4. Highlight **current high-risk countries** based on latest data.
-5. Display **risk-level breakdown by country** for comparison.
-6. Show feature importance (economic shock contributions),
-   supporting empirical interpretation.
-7. Export filtered results for reporting or further analysis.
-
-Usage:
-    streamlit run dashboard_app.py
-
-This dashboard supports **academic presentation, policymaking, and financial
-intelligence analysis** by transforming model outputs into a clear and
-actionable decision-support tool.
-"""
-
+"""Explore historical component memberships. No event labels or crisis forecasts."""
 import os
 import sys
 import subprocess
@@ -69,7 +42,11 @@ def load_data():
 
 df = load_data()
 
+DISPLAY = {"crisis_prob":"component_2_membership", "risk_level":"score_band", "crisis_prob_smooth":"smoothed_membership"}
 st.title("Economic stress explorer")
+with st.expander("What do these scores mean?"):
+    st.write("The four groups are learned from historical data. Group numbers have no built-in severity order and can change after refitting. Missing inputs were filled. Compare dated observations and check the underlying indicators before drawing conclusions.")
+    st.write("A separate two-indicator monthly check matched 283 of 899 future cluster labels with a forest, versus 300 for the most frequent training label. Neither measures actual crisis events.")
 st.caption("Historical data • Scores show membership in mixture component 2. Colors are exploratory thresholds, not calibrated crisis forecasts.")
 
 # ------------------------------------
@@ -80,7 +57,7 @@ countries = df["country"].unique()
 selected_countries = st.sidebar.multiselect("Select countries", countries, default=countries[:4])
 
 risk_filter = st.sidebar.radio(
-    "Filter by risk level",
+    "Filter by score band",
     ["ALL", "GREEN", "YELLOW", "RED"]
 )
 
@@ -94,11 +71,11 @@ st.sidebar.button("Reload dashboard", on_click=lambda: st.rerun())
 # 3. HIGHEST CURRENT RISK (Insight)
 # ------------------------------------
 latest_data = df.dropna(subset=["date"]).sort_values("date").groupby("country").tail(1)
-st.subheader("Latest dated observation per country · dates vary")
+st.subheader("Ten highest scores among latest dated observations · dates vary")
 st.dataframe(
     latest_data.sort_values("crisis_prob", ascending=False)[
         ["country", "date", "crisis_prob", "risk_level"]
-    ].head(10)
+    ].head(10).rename(columns=DISPLAY)
 )
 
 # ------------------------------------
@@ -108,7 +85,7 @@ st.subheader("Filtered Observations")
 st.dataframe(
     df_filtered[
         ["country", "date", "crisis_prob", "regime", "risk_level"]
-    ].sort_values(["country", "date"], ascending=[True, False]).head(25)
+    ].sort_values(["country", "date"], ascending=[True, False]).head(25).rename(columns=DISPLAY)
 )
 
 # ------------------------------------
@@ -146,7 +123,7 @@ st.pyplot(fig)
 # -------------------------------
 # 6. TRAFFIC LIGHT VIEW
 # -------------------------------
-st.subheader("Risk Evolution Over Time (Traffic Light View)")
+st.subheader("Highest membership band by year")
 
 df["year"] = df["date"].dt.year
 
@@ -158,12 +135,11 @@ df["severity"] = df["risk_level"].map(severity_map)
 year_severity = (
     df.groupby(["country", "year"])["severity"]
       .max()
-      .unstack(fill_value=0)
-      .applymap(lambda x: inv_map[x])
+      .unstack()
 )
 
 # Convert to numeric matrix
-heatmap_data = [[severity_map[val] for val in row] for row in year_severity.values]
+heatmap_data = np.ma.masked_invalid(year_severity.to_numpy(dtype=float))
 
 # CUSTOM COLOR PALETTE (exact match)
 from matplotlib.colors import ListedColormap
@@ -171,7 +147,9 @@ cmap = ListedColormap(["#2ecc71", "#f1c40f", "#e74c3c"])  # green, yellow, red
 
 # Create figure
 fig, ax = plt.subplots(figsize=(14, 7))
-im = ax.imshow(heatmap_data, cmap=cmap, aspect="equal")  # square cells
+cmap.set_bad("#cccccc")
+st.caption("Gray cells have no dated observation. Colors show the highest band observed that year, not an event count.")
+im = ax.imshow(heatmap_data, cmap=cmap, vmin=0, vmax=2, aspect="equal")  # square cells
 
 # Axis fix
 ax.set_yticks(range(len(year_severity.index)))
@@ -207,7 +185,7 @@ if feature_path.exists():
 
     fig, ax = plt.subplots(figsize=(6, 3))
     sns.barplot(data=feature_imp, x="feature", y="importance", ax=ax)
-    ax.set_title("Feature Importance – Drivers of Future Crisis")
+    ax.set_title("Forest impurity importance · next observed cluster")
     st.pyplot(fig)
 else:
     st.warning("Feature importance file not found. Run train_model.py first.")
@@ -216,14 +194,14 @@ else:
 # 8. DOWNLOAD DATA
 # ------------------------------------
 st.subheader("Export Filtered Dataset")
-csv = df_filtered.to_csv(index=False).encode()
+csv = df_filtered.rename(columns=DISPLAY).to_csv(index=False).encode()
 st.download_button(
     label="Download CSV",
     data=csv,
-    file_name="filtered_crisis_predictions.csv"
+    file_name="historical_membership.csv"
 )
 
-st.success("Dashboard ready — explore your early warning system!")
+st.caption("Importance measures how the fitted forest splits observations. It cannot establish causality.")
 
 # ------------------------------------
 # 9. STATIC MODEL VISUALS (optional)
@@ -248,7 +226,7 @@ for img in images:
 
 if __name__ == "__main__":
     """
-    Dashboard for visualizing financial crisis early warning signals.
+    Explore historical cluster scores.
     Run with:
         streamlit run dashboard_app.py
     """

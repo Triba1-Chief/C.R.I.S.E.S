@@ -3,6 +3,12 @@
 
 Explore how changes in bond yields, credit default swaps and deficits cluster across countries. Our team built this Streamlit tool to help an analyst select periods for further investigation. A high score alone cannot establish that a financial crisis is imminent.
 
+## What did the benchmark show?
+
+In a separate monthly experiment the random forest matched the following month's market cluster on **283 of 899** country-months. Always choosing the most frequent training cluster did better (300 of 899). This comparison uses two market indicators and cannot establish crisis prediction accuracy. [Method, annual results and reproduction steps](VALIDATION.md).
+
+[Read the reproduction and calibration report](MODEL-EVALUATION.md). Run `python src/experiment.py` after training for per-class results.
+
 ## Data flow
 
 ```mermaid
