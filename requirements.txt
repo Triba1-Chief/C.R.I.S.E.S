@@ -6,3 +6,4 @@ altair
 streamlit
 scikit-learn
 joblib
+openpyxl

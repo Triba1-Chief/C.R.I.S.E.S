@@ -27,6 +27,7 @@ actionable decision-support tool.
 """
 
 import os
+import sys
 import subprocess
 import streamlit as st
 import pandas as pd
@@ -44,7 +45,7 @@ DATA_PATH = BASE_DIR.parent / "data" / "gmm_predictions_dashboard.csv"
 
 if not DATA_PATH.exists(): #runs pipeline on load
     st.warning("Data not found — running pipeline automatically.")
-    subprocess.run(["python", str(BASE_DIR / "pipeline.py")], check=True)
+    subprocess.run([sys.executable, str(BASE_DIR / "pipeline.py")], check=True)
 
 # ------------------------------
 # RUN PIPELINE ON DEMAND
@@ -53,7 +54,7 @@ st.sidebar.subheader("⚙ Data Generation")
 
 if st.sidebar.button("Run Full Pipeline (Refresh Data)"):
     with st.spinner("Running pipeline... generating model outputs..."):
-        subprocess.run(["python", str(PIPELINE_PATH)], check=True)
+        subprocess.run([sys.executable, str(PIPELINE_PATH)], check=True)
     st.success("Pipeline complete — data refreshed! Please reload the dashboard.")
 
 
@@ -68,8 +69,8 @@ def load_data():
 
 df = load_data()
 
-st.title("Financial Crisis Early Warning Dashboard")
-st.caption("Real-time economic stress detection using GMM + crisis alert system")
+st.title("Economic stress explorer")
+st.caption("Historical data • Scores show membership in mixture component 2. Colors are exploratory thresholds, not calibrated crisis forecasts.")
 
 # ------------------------------------
 # 2. SIDEBAR FILTERS
@@ -92,8 +93,8 @@ st.sidebar.button("Reload dashboard", on_click=lambda: st.rerun())
 # ------------------------------------
 # 3. HIGHEST CURRENT RISK (Insight)
 # ------------------------------------
-latest_data = df.sort_values("date").groupby("country").tail(1)
-st.subheader("Countries Currently at Highest Risk (latest available month)")
+latest_data = df.dropna(subset=["date"]).sort_values("date").groupby("country").tail(1)
+st.subheader("Latest dated observation per country · dates vary")
 st.dataframe(
     latest_data.sort_values("crisis_prob", ascending=False)[
         ["country", "date", "crisis_prob", "risk_level"]
@@ -113,14 +114,14 @@ st.dataframe(
 # ------------------------------------
 # 5. TREND PLOT (RAW vs SMOOTHED)
 # ------------------------------------
-st.subheader("Crisis Probability Over Time")
+st.subheader("Component 2 membership Over Time")
 
 country_sel = st.selectbox("Select country for trend plot", countries)
 subset = df[df["country"] == country_sel].copy()
 
 # Select visualization type
 plot_type = st.radio(
-    "Choose crisis probability visualization",
+    "Choose component score visualization",
     ["Raw (original)", "Smoothed (6-month rolling mean)"]
 )
 
@@ -128,17 +129,17 @@ fig, ax = plt.subplots(figsize=(8, 4))
 
 if plot_type == "Raw (original)":
     ax.plot(subset["date"], subset["crisis_prob"], marker="o")
-    ax.set_title(f"Crisis Probability Trend (Raw): {country_sel}")
+    ax.set_title(f"Component 2 membership Trend (Raw): {country_sel}")
 else:
     if "crisis_prob_smooth" in subset.columns:
         ax.plot(subset["date"], subset["crisis_prob_smooth"], marker="o")
-        ax.set_title(f"Crisis Probability Trend (Smoothed): {country_sel}")
+        ax.set_title(f"Component 2 membership Trend (Smoothed): {country_sel}")
     else:
         st.warning("Smoothed values not found. Run train_model.py again.")
         ax.plot(subset["date"], subset["crisis_prob"], marker="o")
 
 ax.set_xlabel("Date")
-ax.set_ylabel("Crisis Probability")
+ax.set_ylabel("Component 2 membership")
 plt.xticks(rotation=45)
 st.pyplot(fig)
 
@@ -189,7 +190,7 @@ cbar = plt.colorbar(im, ticks=[0, 1, 2])
 cbar.ax.set_yticklabels(["GREEN", "YELLOW", "RED"])
 
 # Titles
-plt.title("Risk Evolution by Country and Year (Traffic Light View")
+plt.title("Score bands by country and year (traffic light view)")
 plt.xlabel("Year")
 plt.ylabel("Country")
 
@@ -201,7 +202,7 @@ st.pyplot(fig)
 # ------------------------------------
 feature_path = BASE_DIR.parent / "data" / "feature_importance.csv"
 if feature_path.exists():
-    st.subheader("Which Economic Shocks Matter Most?")
+    st.subheader("Which features help classify the next observed regime?")
     feature_imp = pd.read_csv(feature_path)
 
     fig, ax = plt.subplots(figsize=(6, 3))

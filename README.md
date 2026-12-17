@@ -1,54 +1,49 @@
-# C.R.I.S.E.S  
+# C.R.I.S.E.S
 **Crisis Risk Identification System for Economic Stability**
 
----
+Explore how changes in bond yields, credit default swaps and deficits cluster across countries. Our team built this Streamlit tool to help an analyst select periods for further investigation. A high score alone cannot establish that a financial crisis is imminent.
 
-## Overview
+## Data flow
 
-This project builds a **global financial crisis early warning system** that detects and forecasts economic stress using:
+```mermaid
+flowchart TD
+  A[Country worksheets] --> B[Normalize and join observations]
+  B --> C[Fill missing values]
+  C --> D[Compute deviations over 12 rows per country]
+  D --> E[Scale and fit four Gaussian components]
+  E --> F[Dashboard scores and bands]
+  E --> G[Shift labels within country]
+  G --> H[Random forest diagnostic]
+```
 
-- Gaussian Mixture Models (GMM)  
-- Economic shock feature engineering  
-- Regime probability smoothing  
-- Time-series forecasting  
-- Decision-support dashboard (Streamlit)
+## Reproduce
 
-It analyzes macroeconomic indicators such as **bond yields, CDS spreads, and government deficits** to detect **hidden economic regimes** (Normal, Stress, Crisis) and generate **next-month crisis alerts** using machine learning.
+Use Python 3.13 in an activated virtual environment. Start in the repository root. Keep a backup of data before refreshing because the scripts overwrite outputs.
 
-The emphasis is on **clarity and interpretability** — showing how basic ML tools can complement economic reasoning for crisis forecasting.
+```sh
+python -m pip install -r requirements.txt
+python src/train_model.py
+python test_dashboard.py
+python -m streamlit run src/dashboard_app.py
+```
 
----
+Training expects `data/merged_cleaned_dataset_filled.csv` with date, country, bond_yield_change, cds_change and deficit_change. To rebuild from an authorized copy of `data/Final Greek Crisis Data.xlsx`, run `python src/pipeline.py` instead of the training command. It runs model.py, fill_deficit.py, train_model.py and visualize_predictions.py. The dashboard can also start from existing dashboard CSVs. Workbook provenance and redistribution rights need confirmation.
 
-##  Objectives
+## Reading a result
 
-- Detect macro-financial stress periods across countries  
-- Reveal **hidden economic regimes**  
-- Predict **next-month crisis likelihood**  
-- Build an **interactive dashboard** for analysis  
-- Support interpretation using **feature importance, contagion maps, and regime evolution**
+A local run on the prepared course data produced 1,942 rows for 17 countries. Ten rows lacked dates. Latest dated observations in the Streamlit table included the following examples, rounded here. The countries have different reporting dates.
 
----
+| Country | Observation | Component 2 score | Band |
+| --- | --- | ---: | --- |
+| India | 2024-01-01 | 0.498915 | Yellow |
+| Canada | 2025-01-01 | 0.150038 | Green |
 
-## Results
+Green is below 0.20, yellow is 0.20 to below 0.50, and red starts at 0.50. These cutoffs are heuristic. Component numbers can change after refitting. Inspect the component profiles before giving them economic meaning.
 
-The system successfully identifies periods where **fiscal imbalance + market stress** align with **high crisis probability**.
+## Validation limits
 
-### Key Predictive Features
-- Deficit-to-GDP ratio  
-- Debt-to-GDP ratio  
-- Bond yield spreads (Greek vs German)
+- The legacy crisis_prob column is membership in component 2. The crisis_alert field uses the **next observed** regime label. End-of-series zeros can represent missing targets. Exclude this field from prospective decisions.
+- Bidirectional interpolation, full-sample medians, scaling and mixture fitting can use future information. Country-first ordering also lets row-based splits cross calendar periods. Twelve rows need not span twelve months.
+- The classifier targets model-generated labels. To evaluate actual warning performance, define independent dated events, split all countries at common dates, exclude targets crossing the cutoff and fit every transformation inside each training window. Compare calibration and false alarms with a simple baseline.
 
-The model captures **pre-crisis stress buildup**, demonstrating early warning potential rather than perfect event prediction. This model **does not predict exact financial crises**. Instead, it acts as a **decision-support tool**, flagging **rising economic vulnerability** using market-based indicators and economic intuition.
-
----
-
-## How to Run
-
-**1. Install dependencies:**
- pip install -r requirements.txt
-
-**2. Launch dashboard:**
- streamlit run src/dashboard_app.py
-
-
-
+The contract test checks score ranges and color mapping. It does not validate forecasts.
